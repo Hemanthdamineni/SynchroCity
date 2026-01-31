@@ -1,0 +1,9 @@
+*.log
+SynchroCity.rar
+# pixi environments
+.pixi/*
+!.pixi/config.toml
+pixi.lock
+__pycache__
+
+*.rar

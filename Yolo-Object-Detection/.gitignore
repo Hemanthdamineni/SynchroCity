@@ -1,0 +1,11 @@
+*.rar
+*.log
+# pixi environments
+.pixi/*
+!.pixi/config.toml
+__pycache__
+pixi.lock
+# Datasets
+YOLODataset/
+# logs
+runs/

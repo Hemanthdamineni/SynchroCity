@@ -1,0 +1,41 @@
+[workspace]
+authors = ["Damineni Hemanth Satya Veer <hemanthdamineni@gmail.com>"]
+channels = ["conda-forge", "pytorch"]
+name = "SynchroCity"
+platforms = ["win-64"]
+version = "0.1.0"
+
+[tasks]
+train = "python dataset/train_yolo.py"
+sumo-gen = "python tools/sumo/generate_maps.py"
+rl-train = "python RL-Neural-Network/run_multi_map_training.py"
+
+[dependencies]
+python = "==3.11"
+numpy = "*"
+pytorch = "2.*"
+torchvision = "*"
+bs4 = ">=4.14.3,<5"
+pip = ">=25.3,<26"
+seaborn = ">=0.13.2,<0.14"
+git-filter-repo = ">=2.47.0,<3"
+
+[pypi-dependencies]
+ultralytics = "*"
+opencv-python-headless = "*"
+sumo-rl = "*"
+gymnasium = "*"
+flask = "*"
+flask-cors = "*"
+pyyaml = "*"
+watchdog = "*"
+pyarrow = "*"
+fire = "*"
+supersuit = "*"
+ray = "*"
+stable-baselines3 = "*"
+torch-geometric = "*"
+networkx = "*"
+pandas = "*"
+matplotlib = "*"
+scipy = "*"

@@ -1,0 +1,38 @@
+[workspace]
+authors = ["Zorro <144988690+Hemanthdamineni@users.noreply.github.com>"]
+channels = ["conda-forge"]
+name = "RL-Neural-Network"
+platforms = ["win-64"]
+version = "0.1.0"
+
+[tasks]
+python = "python"
+run-main = "python main.py"
+baseline = "python baselines/run_city_baseline.py"
+all-maps = "python scripts/process_all_maps.py"
+train-all = "python scripts/train_all_maps.py"
+train-flat-gui = "python scripts/train_all_maps.py --system flat_ppo --use-gui"
+train-gnn-gui = "python scripts/train_all_maps.py --system ppo_gnn --use-gui"
+train-hier-gui = "python scripts/train_all_maps.py --system hierarchical_ppo --use-gui"
+exp-ql-single = "python experiments/ql_single-intersection.py -runs 1 -s 200"
+exp-ql-grid = "python experiments/ql_4x4grid.py"
+exp-sb3-grid = "python experiments/sb3_grid4x4.py"
+exp-ppo-grid = "python experiments/ppo_4x4grid.py"
+exp-dqn-single = "python experiments/dqn_2way-single-intersection.py"
+
+[dependencies]
+python = "3.11.*"
+numpy = ">=1.23,<2"
+pandas = ">=2.0,<3"
+gymnasium = ">=0.28,<0.30"
+tqdm = ">=4.67.1,<5"
+networkx = ">=3.6.1,<4"
+seaborn = ">=0.13.2,<0.14"
+fire = ">=0.7.1,<0.8"
+pip = ">=25.3,<26"
+pettingzoo = ">=1.24.3,<2"
+stable-baselines3 = ">=2.3.0,<3"
+pytorch = ">=2.1,<3"
+pydantic = ">=2.12.5,<3"
+pyvirtualdisplay = ">=3.0,<4"
+ray-tune = ">=2.0,<3"

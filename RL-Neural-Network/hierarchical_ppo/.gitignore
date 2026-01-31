@@ -1,0 +1,12 @@
+# pixi environments
+.pixi/*
+!.pixi/config.toml
+pixi.lock
+__pycache__
+*.rar
+data/maps/**
+!data/maps/README.md
+!data/maps/city-maps-downloader.py
+data/archives
+outputs/
+sumo_rl/nets/**

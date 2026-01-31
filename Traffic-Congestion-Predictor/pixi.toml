@@ -1,0 +1,22 @@
+[workspace]
+authors = ["Damineni Hemanth Satya Veer <hemanthdamineni@gmail.com>"]
+channels = ["conda-forge"]
+name = "Traffic-Congestion-Predictor"
+platforms = ["win-64", "linux-64"]
+version = "0.1.0"
+
+[tasks]
+streamlit = "python -m streamlit run streamlit_app.py"
+notebook = "python -m jupyter notebook"
+
+[dependencies]
+python = ">=3.11,<=3.12"
+pandas = ">=2.2,<3"
+numpy = ">=1.26,<3"
+matplotlib = ">=3.8,<4"
+seaborn = ">=0.13,<0.14"
+scikit-learn = ">=1.2,<2"
+pip = ">=23,<26"
+ipykernel = ">=6,<7"
+streamlit = ">=1.26,<2"
+blinker = ">=1.6,<2"
