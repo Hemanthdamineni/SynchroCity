@@ -7,3 +7,14 @@ pixi.lock
 __pycache__
 
 *.rar
+Unity-City-Project/**
+!Unity-City-Project/Unity-City-Project.part01.rar
+!Unity-City-Project/Unity-City-Project.part02.rar
+!Unity-City-Project/Unity-City-Project.part03.rar
+!Unity-City-Project/Unity-City-Project.part04.rar
+!Unity-City-Project/Unity-City-Project.part05.rar
+!Unity-City-Project/Unity-City-Project.part06.rar
+!Unity-City-Project/Unity-City-Project.part07.rar
+!Unity-City-Project/Unity-City-Project.part08.rar
+!Unity-City-Project/Unity-City-Project.part09.rar
+!Unity-City-Project/Unity-City-Project.part10.rar
