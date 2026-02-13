@@ -25,6 +25,10 @@ from sumo_rl.exploration import EpsilonGreedy
 
 
 if __name__ == "__main__":
+    prs = argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter)
+    prs.add_argument("-fixed", action="store_true", default=False, help="Run with fixed timing traffic signals.")
+    args = prs.parse_args()
+
     alpha = 0.1
     gamma = 0.99
     decay = 1
@@ -44,6 +48,8 @@ if __name__ == "__main__":
 
     for run in range(1, runs + 1):
         initial_states = env.reset()
+        if isinstance(initial_states, tuple):
+            initial_states = initial_states[0]
         ql_agents = {
             ts: QLAgent(
                 starting_state=env.encode(initial_states[ts], ts),
@@ -59,19 +65,22 @@ if __name__ == "__main__":
         for episode in range(1, episodes + 1):
             if episode != 1:
                 initial_states = env.reset()
+                if isinstance(initial_states, tuple):
+                    initial_states = initial_states[0]
                 for ts in initial_states.keys():
                     ql_agents[ts].state = env.encode(initial_states[ts], ts)
 
             infos = []
-            done = {"__all__": False}
-            while not done["__all__"]:
-                actions = {ts: ql_agents[ts].act() for ts in ql_agents.keys()}
-
-                s, r, done, info = env.step(action=actions)
-
-                for agent_id in s.keys():
-                    ql_agents[agent_id].learn(next_state=env.encode(s[agent_id], agent_id), reward=r[agent_id])
-
-            env.save_csv(f"outputs/4x4/ql-4x4grid_run{run}", episode)
+            dones: dict = {"__all__": False}
+            if args.fixed:
+                while not dones["__all__"]:
+                    _, _, dones, _ = env.step({})  # type: ignore
+            else:
+                while not dones["__all__"]:
+                    actions = {ts: ql_agents[ts].act() for ts in ql_agents.keys()}
+                    s, r, dones, _ = env.step(action=actions)  # type: ignore
+                    for agent_id in s.keys():
+                        ql_agents[agent_id].learn(next_state=env.encode(s[agent_id], agent_id), reward=r[agent_id])  # type: ignore
+                    obs = s
 
     env.close()

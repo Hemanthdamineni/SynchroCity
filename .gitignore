@@ -5,7 +5,8 @@ SynchroCity.rar
 !.pixi/config.toml
 pixi.lock
 __pycache__
-
+outputs/
+logs/
 *.rar
 Unity-City-Project/**
 !Unity-City-Project/Unity-City-Project.part01.rar

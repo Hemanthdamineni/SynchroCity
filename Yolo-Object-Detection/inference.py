@@ -279,7 +279,7 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         '--model',
         type=str,
-        default='C:\\Users\\heman\\Desktop\\Coding-Things\\Projects\\Personal\\01_Active\\SynchroCity\\Latest\\Yolo-Object-Detection\\runs\\detect\\vehicle_detection6\\weights\\best.pt',
+        default='C:\\Users\\heman\\Desktop\\Coding-Things\\Projects\\Personal\\00_Active\\SynchroCity\\Yolo-Object-Detection\\runs\\detect\\vehicle_detection6\\weights\\best.pt',
         help='Path to trained model weights'
     )
     

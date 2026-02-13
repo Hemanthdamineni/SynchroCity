@@ -8,6 +8,7 @@ import shutil
 import subprocess
 
 import numpy as np
+from PIL import Image
 try:
     import supersuit as ss
 except ModuleNotFoundError:
@@ -35,10 +36,10 @@ except ModuleNotFoundError:
 if __name__ == "__main__":
     RESOLUTION = (3200, 1800)
 
-    env = sumo_rl.grid4x4(use_gui=True, out_csv_name="outputs/grid4x4/ppo_test", virtual_display=RESOLUTION)
+    env = sumo_rl.grid4x4(use_gui=True, out_csv_name="outputs/grid4x4/ppo_test", virtual_display=RESOLUTION, render_mode="rgb_array")
 
-    max_time = env.unwrapped.env.sim_max_time
-    delta_time = env.unwrapped.env.delta_time
+    max_time = env.unwrapped.env.sim_max_time  # type: ignore
+    delta_time = env.unwrapped.env.delta_time  # type: ignore
 
     print("Environment created")
 
@@ -87,10 +88,11 @@ if __name__ == "__main__":
 
     img = env.render()
     for t in trange(num_steps):
-        actions, _ = model.predict(obs, state=None, deterministic=False)
+        actions, _ = model.predict(obs, state=None, deterministic=False)  # type: ignore
         obs, reward, done, info = env.step(actions)
         img = env.render()
-        img.save(f"temp/img{t}.jpg")
+        if img is not None:
+            Image.fromarray(img).save(f"temp/img{t}.jpg")
 
     subprocess.run(["ffmpeg", "-y", "-framerate", "5", "-i", "temp/img%d.jpg", "output.mp4"])
 

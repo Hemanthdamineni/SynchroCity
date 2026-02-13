@@ -6,7 +6,7 @@ import fire
 # Add the parent directory to the path to import sumo_rl
 script_dir = os.path.dirname(os.path.abspath(__file__))
 base_dir = os.path.dirname(script_dir)
-sys.path.append(base_dir)
+sys.path.insert(0, base_dir)
 
 if "SUMO_HOME" in os.environ:
     tools = os.path.join(os.environ["SUMO_HOME"], "tools")
@@ -27,39 +27,36 @@ def run(use_gui=False, episodes=50):
 
     agents = {
         ts_id: TrueOnlineSarsaLambda(
-            env.observation_spaces[ts_id],
-            env.action_spaces[ts_id],
+            env.observation_space(ts_id),
+            env.action_space(ts_id),
             alpha=0.0001,
             gamma=0.95,
             epsilon=0.05,
-            lamb=0.1,
-            fourier_order=7,
+            lambda_=0.1,
         )
         for ts_id in env.agents
     }
 
+    # Access the underlying SumoEnvironment to use encode method
+    # env is wrapped, likely ParallelEnv -> OrderEnforcing -> AssertOutOfBounds -> SumoEnvironmentPZ
+    # env.unwrapped gives SumoEnvironmentPZ. env.unwrapped.env gives SumoEnvironment
+    sumo_env = env.unwrapped.env  # type: ignore
+
     for ep in range(1, episodes + 1):
-        obs, _ = env.reset()
-        done = {agent: False for agent in env.agents}
-
-        if fixed_tl:
-            while env.agents:
-                _, _, terminated, truncated, _ = env.step(None)
-        else:
-            while env.agents:
-                actions = {ts_id: agents[ts_id].act(obs[ts_id]) for ts_id in obs.keys()}
-
-                next_obs, r, terminated, truncated, _ = env.step(actions=actions)
-
-                for ts_id in next_obs.keys():
-                    agents[ts_id].learn(
-                        state=obs[ts_id],
-                        action=actions[ts_id],
-                        reward=r[ts_id],
-                        next_state=next_obs[ts_id],
-                        done=terminated[ts_id],
-                    )
-                    obs[ts_id] = next_obs[ts_id]
+        obs, _ = env.reset()  # type: ignore
+        dones = {agent: False for agent in env.possible_agents}  # type: ignore
+        while env.agents:  # type: ignore
+            actions = {agent: agents[agent].act(sumo_env.encode(obs[agent], agent)) for agent in env.agents}  # type: ignore
+            next_obs, rewards, terminations, truncations, infos = env.step(actions)  # type: ignore
+            for agent in env.agents:  # type: ignore
+                agents[agent].learn(
+                    state=sumo_env.encode(obs[agent], agent),
+                    action=actions[agent],
+                    reward=rewards[agent],
+                    next_state=sumo_env.encode(next_obs[agent], agent),
+                    done=terminations[agent] or truncations[agent]
+                )
+            obs = next_obs
 
     env.close()
 

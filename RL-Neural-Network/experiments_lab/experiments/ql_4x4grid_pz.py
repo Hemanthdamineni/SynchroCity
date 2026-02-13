@@ -44,7 +44,7 @@ if __name__ == "__main__":
         initial_states = {ts: env.observe(ts) for ts in env.agents}
         ql_agents = {
             ts: QLAgent(
-                starting_state=env.unwrapped.env.encode(initial_states[ts], ts),
+                starting_state=env.unwrapped.env.encode(initial_states[ts], ts),  # type: ignore
                 state_space=env.observation_space(ts),
                 action_space=env.action_space(ts),
                 alpha=alpha,
@@ -58,10 +58,10 @@ if __name__ == "__main__":
             s, r, terminated, truncated, info = env.last()
             done = terminated or truncated
             if ql_agents[agent].action is not None:
-                ql_agents[agent].learn(next_state=env.unwrapped.env.encode(s, agent), reward=r)
+                ql_agents[agent].learn(next_state=env.unwrapped.env.encode(s, agent), reward=r)  # type: ignore
 
             action = ql_agents[agent].act() if not done else None
             env.step(action)
 
-        env.unwrapped.env.save_csv("outputs/4x4/pz_ql", run)
+        env.unwrapped.env.save_csv("outputs/4x4/pz_ql", run)  # type: ignore
         env.close()

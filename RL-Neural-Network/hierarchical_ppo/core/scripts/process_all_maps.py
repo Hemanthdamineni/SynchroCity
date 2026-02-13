@@ -20,6 +20,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Optional
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # Setup logging
@@ -38,8 +39,8 @@ SUMO_HOME = os.environ.get("SUMO_HOME")
 class CityProcessor:
     def __init__(self, base_dir: Path, sim_time: int = 1800, default_density: str = "medium"):
         self.base_dir = base_dir
-        self.maps_dir = base_dir / "data" / "maps"
-        self.nets_dir = base_dir / "sumo_rl" / "nets"
+        self.maps_dir = base_dir / ".." / "data" / "maps"
+        self.nets_dir = base_dir / ".." / "sumo_rl" / "nets"
         self.outputs_dir = base_dir / "outputs"
         # Consolidate processing logs under outputs/<city>/processed
         # Legacy path kept for reference only
@@ -136,12 +137,12 @@ class CityProcessor:
 
             # Step 5: Validate network (optional)
             if not dry_run:
-                net_stats = self._get_net_stats(net_file)
+                net_stats = self._compute_net_stats(net_file)
                 result["net_stats"] = net_stats
                 result["steps"].append(f"Network stats: {net_stats}")
 
             # Step 6: Create RL baseline
-            baseline_script = self.base_dir / f"rl_baseline_{result['slug']}.py"
+            # baseline_script = self.base_dir / f"rl_baseline_{result['slug']}.py"
             self._run_unified_baseline(city_name, result['slug'], dry_run)
             result["steps"].append("Validated network with unified baseline runner")
 
@@ -156,7 +157,7 @@ class CityProcessor:
         result["processing_time"] = time.time() - start_time
         return result
 
-    def _find_osm_file(self, city_dir: Path) -> Path:
+    def _find_osm_file(self, city_dir: Path) -> Optional[Path]:
         """Find OSM file in city directory (prefer .osm over .osm.gz over .osm.pbf)"""
         # Priority: .osm, then .osm.gz, then .osm.pbf
         for pattern in ["*.osm", "*.osm.gz", "*.osm.pbf"]:
@@ -165,7 +166,7 @@ class CityProcessor:
                 return files[0]  # Take first match
         return None
 
-    def _decompress_osm(self, osm_file: Path, target_dir: Path, dry_run: bool) -> Path:
+    def _decompress_osm(self, osm_file: Path, target_dir: Path, dry_run: bool) -> Optional[Path]:
         """Decompress OSM file if needed"""
         if dry_run:
             return target_dir / osm_file.stem
@@ -215,11 +216,15 @@ class CityProcessor:
                 logger.error(f"Failed to copy {osm_file}: {e}")
                 return None
 
-    def _run_netconvert(self, osm_file: Path, net_file: Path, log_dir: Path, dry_run: bool) -> bool:
+    def _run_netconvert(self, osm_file: Optional[Path], net_file: Path, log_dir: Path, dry_run: bool) -> bool:
         """Run netconvert to convert OSM to SUMO net"""
         if dry_run:
             logger.info(f"[DRY-RUN] Would run netconvert on {osm_file}")
             return True
+
+        if osm_file is None:
+            logger.error("No OSM file provided for netconvert")
+            return False
 
         # Find netconvert executable
         if not SUMO_HOME:
@@ -633,7 +638,7 @@ class CityProcessor:
             logger.warning(f"Could not set default route file {default_copy}: {e}")
             return False
 
-    def _get_net_stats(self, net_file: Path) -> dict:
+    def _compute_net_stats(self, net_file: Path) -> dict:
         """Get basic network statistics"""
         try:
             import sumolib
@@ -728,20 +733,6 @@ class CityProcessor:
         
         except ImportError:
             logger.warning("xml.etree.ElementTree not available, skipping vehicle type cleaning")
-
-    def _get_net_stats(self, net_file: Path) -> dict:
-        """Get basic network statistics"""
-        try:
-            import sumolib
-            net = sumolib.net.readNet(str(net_file))
-            return {
-                "edges": len(net.getEdges()),
-                "nodes": len(net.getNodes()),
-                "traffic_lights": len(net.getTrafficLights())
-            }
-        except Exception as e:
-            logger.warning(f"Could not get net stats for {net_file}: {e}")
-            return {}
 
     def _run_unified_baseline(self, city_name: str, slug: str, dry_run: bool):
         if dry_run:
@@ -882,7 +873,7 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="Preview what would be done")
     parser.add_argument("--cities", type=int, help="Process only first N cities")
     parser.add_argument("--city", type=str, help="Process only specific city")
-    parser.add_argument("--parallel", type=int, default=4, help="Number of parallel workers (default: 4)")
+    parser.add_argument("--parallel", type=int, default=8, help="Number of parallel workers (default: 4)")
     parser.add_argument("--resume", action="store_true", help="Resume from last processed city")
     parser.add_argument("--sim-time", type=int, default=1800, help="Simulation time for route generation (seconds)")
     parser.add_argument("--density", type=str, choices=["light", "medium", "heavy"], default="medium", help="Default density to copy to slug.rou.xml")

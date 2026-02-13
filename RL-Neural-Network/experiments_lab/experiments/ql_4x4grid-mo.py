@@ -28,8 +28,8 @@ if __name__ == "__main__":
     episodes = 4
 
     env = SumoEnvironment(
-        net_file="sumo_rl/nets/4x4-Lucas/4x4.net.xml",
-        route_file="sumo_rl/nets/4x4-Lucas/4x4c1c2c1c2.rou.xml",
+        net_file=os.path.join(base_dir, "sumo_rl", "nets", "4x4-Lucas", "4x4.net.xml"),
+        route_file=os.path.join(base_dir, "sumo_rl", "nets", "4x4-Lucas", "4x4c1c2c1c2.rou.xml"),
         use_gui=False,
         num_seconds=80000,
         # reward_fn=["diff-waiting-time", "average-speed"],
@@ -38,8 +38,16 @@ if __name__ == "__main__":
         delta_time=5,
     )
 
+    prs = argparse.ArgumentParser(
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter, description="""Q-Learning 4x4 Grid Multi-Objective"""
+    )
+    prs.add_argument("-fixed", action="store_true", default=False, help="Run with fixed timing traffic signals.\n")
+    args = prs.parse_args()
+
     for run in range(1, runs + 1):
         initial_states = env.reset()
+        if isinstance(initial_states, tuple):
+            initial_states = initial_states[0]
         ql_agents = {
             ts: QLAgent(
                 starting_state=env.encode(initial_states[ts], ts),
@@ -55,19 +63,23 @@ if __name__ == "__main__":
         for episode in range(1, episodes + 1):
             if episode != 1:
                 initial_states = env.reset()
+                if isinstance(initial_states, tuple):
+                    initial_states = initial_states[0]
                 for ts in initial_states.keys():
                     ql_agents[ts].state = env.encode(initial_states[ts], ts)
 
             infos = []
-            done = {"__all__": False}
-            while not done["__all__"]:
-                actions = {ts: ql_agents[ts].act() for ts in ql_agents.keys()}
-
-                s, r, done, info = env.step(action=actions)
-                print(r)
-
-                for agent_id in s.keys():
-                    ql_agents[agent_id].learn(next_state=env.encode(s[agent_id], agent_id), reward=r[agent_id])
+            dones: dict = {"__all__": False}
+            if args.fixed:
+                while not dones["__all__"]:
+                    _, _, dones, _ = env.step({})  # type: ignore
+            else:
+                while not dones["__all__"]:
+                    actions = {ts: ql_agents[ts].act() for ts in ql_agents.keys()}
+                    s, r, dones, _ = env.step(action=actions)  # type: ignore
+                    for agent_id in s.keys():
+                        ql_agents[agent_id].learn(next_state=env.encode(s[agent_id], agent_id), reward=r[agent_id])  # type: ignore
+                    obs = s
 
             env.save_csv(f"outputs/4x4/ql-4x4grid_run{run}", episode)
 

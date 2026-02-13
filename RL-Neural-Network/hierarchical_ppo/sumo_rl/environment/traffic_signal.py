@@ -2,7 +2,7 @@
 
 import os
 import sys
-from typing import Callable, List, Union
+from typing import Callable, List, Union, Optional, Tuple
 
 
 if "SUMO_HOME" in os.environ:
@@ -56,7 +56,7 @@ class TrafficSignal:
         enforce_max_green: bool,
         begin_time: int,
         reward_fn: Union[str, Callable, List],
-        reward_weights: List[float],
+        reward_weights: Optional[List[float]],
         sumo,
     ):
         """Initializes a TrafficSignal object.
@@ -91,7 +91,7 @@ class TrafficSignal:
         self.reward_weights = reward_weights
         self.sumo = sumo
 
-        if type(self.reward_fn) is list:
+        if isinstance(self.reward_fn, list):
             self.reward_dim = len(self.reward_fn)
             self.reward_list = [self._get_reward_fn_from_string(reward_fn) for reward_fn in self.reward_fn]
         else:

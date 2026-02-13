@@ -3,7 +3,7 @@
 import os
 import sys
 from pathlib import Path
-from typing import Callable, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union, cast
 import xml.etree.ElementTree as ET
 
 
@@ -18,17 +18,10 @@ import pandas as pd
 import sumolib
 import traci
 from gymnasium.utils import EzPickle, seeding
+
 from pettingzoo import AECEnv
 from pettingzoo.utils import wrappers
-
-
-try:
-    # pettingzoo 1.25+
-    from pettingzoo.utils import AgentSelector
-except ImportError:
-    # pettingzoo 1.24 or earlier
-    from pettingzoo.utils import agent_selector as AgentSelector
-
+from pettingzoo.utils import agent_selector as AgentSelector
 from pettingzoo.utils.conversions import parallel_wrapper_fn
 
 from .observations import DefaultObservationFunction, ObservationFunction
@@ -110,7 +103,7 @@ class SumoEnvironment(gym.Env):
         max_green: int = 50,
         enforce_max_green: bool = False,
         single_agent: bool = False,
-        reward_fn: Union[str, Callable, dict, List] = "diff-waiting-time",
+        reward_fn: Union[str, Callable, Dict, List] = "diff-waiting-time",
         reward_weights: Optional[List[float]] = None,
         observation_class: type[ObservationFunction] = DefaultObservationFunction,
         add_system_info: bool = True,
@@ -200,13 +193,15 @@ class SumoEnvironment(gym.Env):
         self.episode = 0
         self.metrics = []
         self.out_csv_name = out_csv_name
-        self.observations = {ts: None for ts in self.ts_ids}
-        self.rewards = {ts: None for ts in self.ts_ids}
+        self.observations: Dict[str, Any] = {ts: None for ts in self.ts_ids}
+        self.rewards: Dict[str, Union[float, Any]] = {ts: 0.0 for ts in self.ts_ids}
 
     def _build_traffic_signals(self, conn):
         if not isinstance(self.reward_fn, dict):
             self.reward_fn = {ts: self.reward_fn for ts in self.ts_ids}
 
+        reward_weights = self.reward_weights if self.reward_weights is not None else []
+        
         self.traffic_signals = {
             ts: TrafficSignal(
                 self,
@@ -218,7 +213,7 @@ class SumoEnvironment(gym.Env):
                 self.enforce_max_green,
                 self.begin_time,
                 self.reward_fn[ts],
-                self.reward_weights,
+                reward_weights,
                 conn,
             )
             for ts in self.ts_ids
@@ -357,9 +352,11 @@ class SumoEnvironment(gym.Env):
     @property
     def sim_step(self) -> float:
         """Return current simulation second on SUMO."""
-        return self.sumo.simulation.getTime()
+        if self.sumo is None:
+            return 0.0
+        return float(cast(float, self.sumo.simulation.getTime()))
 
-    def step(self, action: Union[dict, int]):
+    def step(self, action: Optional[Union[dict, int]] = None):
         """Apply the action(s) and then step the simulation for delta_time seconds.
 
         Args:
@@ -440,7 +437,7 @@ class SumoEnvironment(gym.Env):
         return {
             ts: self.observations[ts].copy()
             for ts in self.observations.keys()
-            if self.traffic_signals[ts].time_to_act or self.fixed_ts
+            if (self.traffic_signals[ts].time_to_act or self.fixed_ts) and self.observations[ts] is not None
         }
 
     def _compute_rewards(self):
@@ -454,7 +451,7 @@ class SumoEnvironment(gym.Env):
         return {ts: self.rewards[ts] for ts in self.rewards.keys() if self.traffic_signals[ts].time_to_act or self.fixed_ts}
 
     @property
-    def observation_space(self):
+    def observation_space(self):  # type: ignore
         """Return the observation space of a traffic signal.
 
         Only used in case of single-agent environment.
@@ -462,7 +459,7 @@ class SumoEnvironment(gym.Env):
         return self.traffic_signals[self.ts_ids[0]].observation_space
 
     @property
-    def action_space(self):
+    def action_space(self):  # type: ignore
         """Return the action space of a traffic signal.
 
         Only used in case of single-agent environment.
@@ -494,21 +491,25 @@ class SumoEnvironment(gym.Env):
         return self.traffic_signals[ts_id].action_space
 
     def _sumo_step(self):
+        if self.sumo is None:
+            return
         self.sumo.simulationStep()
-        self.num_arrived_vehicles += self.sumo.simulation.getArrivedNumber()
-        self.num_departed_vehicles += self.sumo.simulation.getDepartedNumber()
-        self.num_teleported_vehicles += self.sumo.simulation.getEndingTeleportNumber()
+        self.num_arrived_vehicles += int(cast(int, self.sumo.simulation.getArrivedNumber()))
+        self.num_departed_vehicles += int(cast(int, self.sumo.simulation.getDepartedNumber()))
+        self.num_teleported_vehicles += int(cast(int, self.sumo.simulation.getEndingTeleportNumber()))
 
     def _get_system_info(self):
+        if self.sumo is None:
+            return {}
         vehicles = self.sumo.vehicle.getIDList()
-        speeds = [self.sumo.vehicle.getSpeed(vehicle) for vehicle in vehicles]
-        waiting_times = [self.sumo.vehicle.getWaitingTime(vehicle) for vehicle in vehicles]
+        speeds = [float(cast(float, self.sumo.vehicle.getSpeed(vehicle))) for vehicle in vehicles]
+        waiting_times = [float(cast(float, self.sumo.vehicle.getWaitingTime(vehicle))) for vehicle in vehicles]
         num_backlogged_vehicles = len(self.sumo.simulation.getPendingVehicles())
         return {
             "system_total_running": len(vehicles),
             "system_total_backlogged": num_backlogged_vehicles,
             "system_total_stopped": sum(
-                int(speed < 0.1) for speed in speeds
+                (int(speed < 0.1) for speed in speeds), 0
             ),  # In SUMO, a vehicle is considered halting if its speed is below 0.1 m/s
             "system_total_arrived": self.num_arrived_vehicles,
             "system_total_departed": self.num_departed_vehicles,
@@ -564,8 +565,10 @@ class SumoEnvironment(gym.Env):
             #                          f"temp/img{self.sim_step}.jpg",
             #                          width=self.virtual_display[0],
             #                          height=self.virtual_display[1])
-            img = self.disp.grab()
-            return np.array(img)
+            if self.disp is not None:
+                img = self.disp.grab()
+                return np.array(img)
+            return np.array([])
 
     def save_csv(self, out_csv_name, episode):
         """Save metrics of the simulation to a .csv file.
@@ -683,7 +686,7 @@ class SumoEnvironmentPZ(AECEnv, EzPickle):
         if not self.action_spaces[agent].contains(action):
             raise Exception(
                 "Action for agent {} must be in Discrete({})."
-                "It is currently {}".format(agent, self.action_spaces[agent].n, action)
+                "It is currently {}".format(agent, cast(gym.spaces.Discrete, self.action_spaces[agent]).n, action)
             )
 
         if not self.env.fixed_ts:

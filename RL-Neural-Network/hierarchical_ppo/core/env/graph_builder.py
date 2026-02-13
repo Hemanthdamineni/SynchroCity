@@ -5,7 +5,7 @@ Builds graph representation of intersection connectivity for GNN-based spatial r
 
 import networkx as nx
 import numpy as np
-from typing import Dict, List, Tuple
+from typing import Dict, List, Tuple, Optional, Any
 import sumolib
 
 
@@ -20,8 +20,8 @@ class IntersectionGraphBuilder:
         """
         self.net_file = net_file
         self.k_hops = k_hops
-        self.net = None
-        self.graph = None
+        self.net: Optional[sumolib.net.Net] = None
+        self.graph: Optional[nx.Graph] = None
         self.node_mapping = {}  # intersection_id -> node_index
         self.reverse_mapping = {}  # node_index -> intersection_id
 
@@ -38,6 +38,9 @@ class IntersectionGraphBuilder:
     def _build_graph(self):
         """Build NetworkX graph of intersection connectivity."""
         self.graph = nx.Graph()
+        
+        if self.net is None:
+            return
 
         # Add nodes (intersections/traffic lights)
         tls_ids = []
@@ -70,6 +73,9 @@ class IntersectionGraphBuilder:
 
     def _intersections_connected(self, tl_id1: str, tl_id2: str) -> bool:
         """Check if two intersections are connected via roads."""
+        if self.net is None:
+            return False
+            
         # Get all edges controlled by each traffic light
         edges1 = set()
         edges2 = set()
@@ -92,6 +98,9 @@ class IntersectionGraphBuilder:
 
     def _edges_connected(self, edge_id1: str, edge_id2: str) -> bool:
         """Check if two edges are directly connected."""
+        if self.net is None:
+            return False
+            
         try:
             edge1 = self.net.getEdge(edge_id1)
             edge2 = self.net.getEdge(edge_id2)
@@ -110,6 +119,9 @@ class IntersectionGraphBuilder:
 
     def get_adjacency_matrix(self) -> np.ndarray:
         """Get adjacency matrix for GNN computation."""
+        if self.graph is None:
+            return np.zeros((0, 0), dtype=np.float32)
+            
         n_nodes = len(self.graph.nodes())
         adj_matrix = np.zeros((n_nodes, n_nodes), dtype=np.float32)
 
@@ -125,10 +137,16 @@ class IntersectionGraphBuilder:
             raise ValueError(f"Invalid node index: {node_idx}")
 
         tls_id = self.reverse_mapping[node_idx]
+        
+        # Safe degree access
+        degree = 0
+        if self.graph is not None:
+             degree = self.graph.degree[node_idx] # type: ignore
+             
         features = {
             'tls_id': tls_id,
             'node_idx': node_idx,
-            'degree': self.graph.degree(node_idx),
+            'degree': degree,
             'neighborhood_size': len(self.neighborhoods[node_idx])
         }
 
@@ -160,17 +178,27 @@ class IntersectionGraphBuilder:
 
     def get_graph_stats(self) -> Dict:
         """Get statistics about the intersection graph."""
+        if self.graph is None:
+            return {}
+            
+        # Safe degree access
+        degrees = [d for n, d in self.graph.degree] # type: ignore
+        
         return {
             'num_nodes': len(self.graph.nodes()),
             'num_edges': len(self.graph.edges()),
-            'avg_degree': np.mean([d for n, d in self.graph.degree()]),
-            'max_degree': max(dict(self.graph.degree()).values()),
+            'avg_degree': np.mean(degrees) if degrees else 0,
+            'max_degree': max(degrees) if degrees else 0,
             'connected_components': nx.number_connected_components(self.graph),
-            'avg_path_length': nx.average_shortest_path_length(self.graph) if nx.is_connected(self.graph) else float('inf')
+            'avg_path_length': nx.average_shortest_path_length(self.graph) if nx.is_connected(self.graph) and len(self.graph) > 0 else float('inf')
         }
 
-    def visualize_graph(self, save_path: str = None):
+    def visualize_graph(self, save_path: Optional[str] = None):
         """Visualize the intersection graph."""
+        if self.graph is None:
+            print("No graph to visualize")
+            return
+            
         try:
             import matplotlib.pyplot as plt
 
@@ -191,7 +219,7 @@ class IntersectionGraphBuilder:
 
     def __len__(self) -> int:
         """Return number of intersections."""
-        return len(self.graph.nodes())
+        return len(self.graph.nodes()) if self.graph is not None else 0
 
     def __getitem__(self, idx: int) -> str:
         """Get intersection ID by index."""

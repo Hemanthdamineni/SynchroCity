@@ -1,5 +1,15 @@
 import os
 import sys
+
+# Set KMP_DUPLICATE_LIB_OK=TRUE to avoid OpenMP runtime error on Windows
+os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
+
+# Pre-import torch to avoid DLL conflicts with Ray/PyArrow on Windows
+try:
+    import torch
+except (ImportError, OSError):
+    pass
+
 script_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(script_dir)
 if project_root not in sys.path:
@@ -11,6 +21,7 @@ if "SUMO_HOME" in os.environ:
     sys.path.append(tools)
 else:
     sys.exit("Please declare the environment variable 'SUMO_HOME'")
+import gymnasium as gym
 import numpy as np
 import pandas as pd
 import ray
@@ -42,7 +53,8 @@ if __name__ == "__main__":
     # tensorflow-probability>=0.19.0
     script_dir = os.path.dirname(os.path.abspath(__file__))
     base_dir = os.path.dirname(script_dir)
-    ray.init()
+    # Pass environment variables to workers to ensure they also skip the OpenMP check
+    ray.init(runtime_env={"env_vars": {"KMP_DUPLICATE_LIB_OK": "TRUE"}})
 
     env_name = "4x4grid"
 
@@ -62,23 +74,33 @@ if __name__ == "__main__":
     config = (
         PPOConfig()
         .environment(env=env_name, disable_env_checking=True)
-        .api_stack(enable_rl_module_and_learner=False, enable_env_runner_and_connector_v2=False)
-        .env_runners(num_env_runners=4, rollout_fragment_length=128)
+        .rollouts(num_rollout_workers=4, rollout_fragment_length=128)
         .training(
             train_batch_size=512,
             lr=2e-5,
             gamma=0.95,
-            lambda_=0.9,
-            use_gae=True,
-            clip_param=0.4,
+            lambda_=0.9,  # type: ignore
+            use_gae=True,  # type: ignore
+            clip_param=0.4,  # type: ignore
             grad_clip=None,
-            entropy_coeff=0.1,
-            vf_loss_coeff=0.25,
-            num_epochs=10,
+            entropy_coeff=0.1,  # type: ignore
+            vf_loss_coeff=0.25,  # type: ignore
+            num_sgd_iter=10,  # type: ignore
         )
         .debugging(log_level="ERROR")
         .framework(framework="torch")
         .resources(num_gpus=int(os.environ.get("RLLIB_NUM_GPUS", "0")))
+        .multi_agent(
+            policies={
+                "shared_policy": (
+                    None,
+                    gym.spaces.Box(low=0.0, high=1.0, shape=(11,), dtype=np.float32),
+                    gym.spaces.Discrete(2),
+                    {},
+                )
+            },
+            policy_mapping_fn=lambda agent_id, *args, **kwargs: "shared_policy",
+        )
     )
 
     tune.run(

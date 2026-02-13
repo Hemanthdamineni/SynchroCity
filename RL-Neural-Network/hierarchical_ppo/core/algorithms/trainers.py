@@ -129,6 +129,8 @@ def run_fixed_time(
         "status": "completed",
     }
     
+    step_count = 0
+    
     # Validate files exist
     if not net_file or not net_file.exists():
         result["status"] = "error"
@@ -172,15 +174,21 @@ def run_fixed_time(
             # No adaptation to current traffic state.
             action = 0
             
-            observation, reward, terminated, truncated, info = env.step(action)
+            step_result = env.step(action)
+            if len(step_result) == 4:
+                observation, reward, terminated, info = step_result # type: ignore
+                truncated = False
+            else:
+                observation, reward, terminated, truncated, info = step_result
             
             # Extract metrics if available from the environment
-            if hasattr(env, 'metrics'):
-                metrics = env.metrics
-                if 'total_waiting_time' in metrics:
-                    total_waiting_time += metrics['total_waiting_time']
-                if 'total_queue_length' in metrics:
-                    total_queue_length += metrics['total_queue_length']
+            if hasattr(env, 'metrics') and isinstance(env.metrics, list) and len(env.metrics) > 0:
+                last_metric = env.metrics[-1]
+                if isinstance(last_metric, dict):
+                    if 'total_waiting_time' in last_metric:
+                        total_waiting_time += float(last_metric['total_waiting_time'])
+                    if 'total_queue_length' in last_metric:
+                        total_queue_length += float(last_metric['total_queue_length'])
             
             step_count += 1
             

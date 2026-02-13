@@ -16,12 +16,12 @@ class ObservationFunction:
         self.ts = ts
 
     @abstractmethod
-    def __call__(self):
+    def __call__(self) -> np.ndarray:
         """Subclasses must override this method."""
         pass
 
     @abstractmethod
-    def observation_space(self):
+    def observation_space(self) -> spaces.Space:
         """Subclasses must override this method."""
         pass
 

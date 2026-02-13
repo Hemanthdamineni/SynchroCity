@@ -6,7 +6,7 @@ from datetime import datetime
 # Add the parent directory to the path to import sumo_rl
 script_dir = os.path.dirname(os.path.abspath(__file__))
 base_dir = os.path.dirname(script_dir)
-sys.path.append(base_dir)
+sys.path.insert(0, base_dir)
 
 if "SUMO_HOME" in os.environ:
     tools = os.path.join(os.environ["SUMO_HOME"], "tools")
@@ -29,7 +29,7 @@ if __name__ == "__main__":
         "-route",
         dest="route",
         type=str,
-        default="nets/2way-single-intersection/single-intersection-gen.rou.xml",
+        default="sumo_rl/nets/2way-single-intersection/single-intersection-gen.rou.xml",
         help="Route definition xml file.\n",
     )
     prs.add_argument("-a", dest="alpha", type=float, default=0.0001, required=False, help="Alpha learning rate.\n")
@@ -45,12 +45,12 @@ if __name__ == "__main__":
 
     out_csv = "outputs/2way-single-intersection/sarsa_lambda"
 
-    write_route_file("sumo_rl/nets/2way-single-intersection/single-intersection-gen.rou.xml", 400000, 100000)
+    write_route_file(os.path.join(base_dir, "sumo_rl/nets/2way-single-intersection/single-intersection-gen.rou.xml"), 400000, 100000)
     env = SumoEnvironment(
-        net_file="sumo_rl/nets/2way-single-intersection/single-intersection.net.xml",
+        net_file=os.path.join(base_dir, "sumo_rl/nets/2way-single-intersection/single-intersection.net.xml"),
         single_agent=True,
-        route_file=args.route,
-        out_csv_name=out_csv,
+        route_file=os.path.join(base_dir, args.route),
+        out_csv_name=os.path.join(base_dir, out_csv),
         use_gui=args.gui,
         num_seconds=args.seconds,
         min_green=args.min_green,
@@ -65,21 +65,23 @@ if __name__ == "__main__":
             alpha=args.alpha,
             gamma=args.gamma,
             epsilon=args.epsilon,
-            fourier_order=7,
-            lamb=0.95,
+            lambda_=0.95,
         )
 
         terminated, truncated = False, False
         if args.fixed:
             while not (terminated or truncated):
-                _, _, terminated, truncated, _ = env.step({})
+                _, _, terminated, truncated, _ = env.step({})  # type: ignore
         else:
             while not (terminated or truncated):
-                action = agent.act(obs)
+                encoded_obs = env.encode(obs, env.ts_ids[0])
+                action = agent.act(encoded_obs)
 
-                next_obs, r, terminated, truncated, info = env.step(action=action)
+                next_obs, r, terminated, truncated, info = env.step(action=action)  # type: ignore
+                
+                encoded_next_obs = env.encode(next_obs, env.ts_ids[0])
 
-                agent.learn(state=obs, action=action, reward=r, next_state=next_obs, done=terminated)
+                agent.learn(state=encoded_obs, action=action, reward=r, next_state=encoded_next_obs, done=bool(terminated))
 
                 obs = next_obs
 

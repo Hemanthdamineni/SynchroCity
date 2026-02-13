@@ -6,7 +6,7 @@ import gymnasium as gym
 # Add the parent directory to the path to import sumo_rl
 script_dir = os.path.dirname(os.path.abspath(__file__))
 base_dir = os.path.dirname(script_dir)
-sys.path.append(base_dir)
+sys.path.insert(0, base_dir)
 
 if "SUMO_HOME" in os.environ:
     tools = os.path.join(os.environ["SUMO_HOME"], "tools")
@@ -27,7 +27,7 @@ env = SumoEnvironment(
     single_agent=True,
     route_file=os.path.join(base_dir, "sumo_rl", "nets", "2way-single-intersection", "single-intersection-gen.rou.xml"),
     out_csv_name=os.path.join(base_dir, "outputs", "2way-single-intersection", "dqn"),
-    use_gui=True,
+    use_gui=False,
     num_seconds=5400,
     yellow_time=4,
     min_green=5,

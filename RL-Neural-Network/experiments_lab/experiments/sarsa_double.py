@@ -29,9 +29,9 @@ def run(use_gui=True, runs=1):
     out_csv = "outputs/double/sarsa-double"
 
     env = SumoEnvironment(
-        net_file="sumo_rl/nets/double/network.net.xml",
+        net_file=os.path.join(project_root, "sumo_rl", "nets", "double", "network.net.xml"),
         single_agent=False,
-        route_file="sumo_rl/nets/double/flow.rou.xml",
+        route_file=os.path.join(project_root, "sumo_rl", "nets", "double", "flow.rou.xml"),
         out_csv_name=out_csv,
         use_gui=use_gui,
         num_seconds=86400,
@@ -48,28 +48,34 @@ def run(use_gui=True, runs=1):
             alpha=0.000000001,
             gamma=0.95,
             epsilon=0.05,
-            lamb=0.1,
-            fourier_order=7,
+            lambda_=0.1,
         )
         for ts_id in env.ts_ids
     }
 
     for run in range(1, runs + 1):
         obs = env.reset()
-        done = {"__all__": False}
+        if isinstance(obs, tuple):
+            obs = obs[0]
+        dones: dict = {"__all__": False}
 
         if fixed_tl:
-            while not done["__all__"]:
-                _, _, done, _ = env.step(None)
+            while not dones["__all__"]:
+                _, _, dones, _ = env.step({})  # type: ignore
         else:
-            while not done["__all__"]:
-                actions = {ts_id: agents[ts_id].act(obs[ts_id]) for ts_id in obs.keys()}
+            while not dones["__all__"]:
+                actions = {}
+                encoded_observations = {}
+                for ts_id in obs.keys():
+                    encoded_observations[ts_id] = env.encode(obs[ts_id], ts_id)
+                    actions[ts_id] = agents[ts_id].act(encoded_observations[ts_id])
 
-                next_obs, r, done, _ = env.step(action=actions)
+                next_obs, r, dones, _ = env.step(action=actions)  # type: ignore
 
                 for ts_id in next_obs.keys():
+                    encoded_next_obs = env.encode(next_obs[ts_id], ts_id)
                     agents[ts_id].learn(
-                        state=obs[ts_id], action=actions[ts_id], reward=r[ts_id], next_state=next_obs[ts_id], done=done[ts_id]
+                        state=encoded_observations[ts_id], action=actions[ts_id], reward=r[ts_id], next_state=encoded_next_obs, done=bool(dones[ts_id])  # type: ignore
                     )
                     obs[ts_id] = next_obs[ts_id]
 

@@ -16,6 +16,11 @@ USAGE:
 import argparse
 import json
 import sys
+# Pre-import torch to avoid DLL conflicts with Ray/PyArrow on Windows
+try:
+    import torch
+except ImportError:
+    pass
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -222,7 +227,7 @@ def run_rl_training(
             metrics = train_city_model(
                 city_name=city,
                 algorithm="PPO",
-                timesteps=steps,
+                steps=steps,
                 seed=seed,
             )
             

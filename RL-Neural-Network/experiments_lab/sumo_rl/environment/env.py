@@ -26,7 +26,10 @@ try:
     from pettingzoo.utils import AgentSelector
 except ImportError:
     # pettingzoo 1.24 or earlier
-    from pettingzoo.utils import agent_selector as AgentSelector
+    try:
+        from pettingzoo.utils.agent_selector import AgentSelector
+    except ImportError:
+        from pettingzoo.utils import agent_selector as AgentSelector
 
 from pettingzoo.utils.conversions import parallel_wrapper_fn
 
@@ -235,12 +238,13 @@ class SumoEnvironment(gym.Env):
             sumo_cmd.extend(["--start", "--quit-on-end"])
             if self.render_mode == "rgb_array":
                 sumo_cmd.extend(["--window-size", f"{self.virtual_display[0]},{self.virtual_display[1]}"])
-                from pyvirtualdisplay.smartdisplay import SmartDisplay
+                if os.name != "nt":
+                    from pyvirtualdisplay.smartdisplay import SmartDisplay
 
-                print("Creating a virtual display.")
-                self.disp = SmartDisplay(size=self.virtual_display)
-                self.disp.start()
-                print("Virtual display started.")
+                    print("Creating a virtual display.")
+                    self.disp = SmartDisplay(size=self.virtual_display)
+                    self.disp.start()
+                    print("Virtual display started.")
 
         if LIBSUMO:
             traci.start(sumo_cmd)
@@ -485,6 +489,8 @@ class SumoEnvironment(gym.Env):
             #                          f"temp/img{self.sim_step}.jpg",
             #                          width=self.virtual_display[0],
             #                          height=self.virtual_display[1])
+            if self.disp is None:
+                return None
             img = self.disp.grab()
             return np.array(img)
 
@@ -538,8 +544,8 @@ class SumoEnvironmentPZ(AECEnv, EzPickle):
         self._agent_selector = AgentSelector(self.agents)
         self.agent_selection = self._agent_selector.reset()
         # spaces
-        self.action_spaces = {a: self.env.action_spaces(a) for a in self.agents}
-        self.observation_spaces = {a: self.env.observation_spaces(a) for a in self.agents}
+        self._action_spaces = {a: self.env.action_spaces(a) for a in self.agents}
+        self._observation_spaces = {a: self.env.observation_spaces(a) for a in self.agents}
 
         # dicts
         self.rewards = {a: 0 for a in self.agents}
@@ -573,11 +579,11 @@ class SumoEnvironmentPZ(AECEnv, EzPickle):
 
     def observation_space(self, agent):
         """Return the observation space for the agent."""
-        return self.observation_spaces[agent]
+        return self._observation_spaces[agent]
 
     def action_space(self, agent):
         """Return the action space for the agent."""
-        return self.action_spaces[agent]
+        return self._action_spaces[agent]
 
     def observe(self, agent):
         """Return the observation for the agent."""
@@ -601,10 +607,10 @@ class SumoEnvironmentPZ(AECEnv, EzPickle):
         if self.truncations[self.agent_selection] or self.terminations[self.agent_selection]:
             return self._was_dead_step(action)
         agent = self.agent_selection
-        if not self.action_spaces[agent].contains(action):
+        if not self._action_spaces[agent].contains(action):
             raise Exception(
                 "Action for agent {} must be in Discrete({})."
-                "It is currently {}".format(agent, self.action_spaces[agent].n, action)
+                "It is currently {}".format(agent, self._action_spaces[agent].n, action)
             )
 
         if not self.env.fixed_ts:

@@ -19,6 +19,11 @@ import gzip
 import os
 import shutil
 import sys
+# Pre-import torch to avoid DLL conflicts with Ray/PyArrow on Windows
+try:
+    import torch
+except ImportError:
+    pass
 import xml.etree.ElementTree as ET
 from pathlib import Path
 import tempfile
@@ -211,7 +216,7 @@ def train_city_model(city_name, algorithm='DQN', steps=50000, seed=42):
     route_file = None
     
     # PRIORITY 1: Use cleaned files from sumo_rl/nets/ (processed by process_all_maps.py)
-    nets_processed_dir = project_root / "sumo_rl" / "nets" / city_slug
+    nets_processed_dir = project_root / ".." / "sumo_rl" / "nets" / city_slug
     if nets_processed_dir.exists():
         net_candidate = nets_processed_dir / f"{city_slug}.net.xml"
         route_candidate = nets_processed_dir / f"{city_slug}.rou.xml"
@@ -223,7 +228,8 @@ def train_city_model(city_name, algorithm='DQN', steps=50000, seed=42):
     
     # PRIORITY 2: Fall back to raw files from data/maps/ (for compatibility)
     if not net_file or not net_file.exists():
-        maps_dir = project_root / "data" / "maps" / city_name
+        # Adjust maps_dir path to match new project layout
+        maps_dir = project_root / ".." / "data" / "maps" / city_name
         
         # Find the .net.xml or .net.xml.gz file
         net_file_gz = None
@@ -383,7 +389,7 @@ def train_city_model(city_name, algorithm='DQN', steps=50000, seed=42):
     # Train the model
     print(f"Starting training with {algorithm}...")
     model.learn(
-        total_steps=steps,
+        total_timesteps=steps,
         callback=eval_callback,
         progress_bar=True,
     )

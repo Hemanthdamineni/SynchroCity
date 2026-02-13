@@ -67,7 +67,7 @@ if __name__ == "__main__":
     )
 
     for run in range(1, args.runs + 1):
-        initial_states = env.reset()
+        initial_states = env.reset()  # type: ignore
         ql_agents = {
             ts: QLAgent(
                 starting_state=env.encode(initial_states[ts], ts),
@@ -82,18 +82,18 @@ if __name__ == "__main__":
             for ts in env.ts_ids
         }
 
-        done = {"__all__": False}
+        dones: dict = {"__all__": False}
         infos = []
         if args.fixed:
-            while not done["__all__"]:
-                _, _, done, _ = env.step({})
+            while not dones["__all__"]:
+                _, _, dones, _ = env.step({})  # type: ignore
         else:
-            while not done["__all__"]:
+            while not dones["__all__"]:
                 actions = {ts: ql_agents[ts].act() for ts in ql_agents.keys()}
 
-                s, r, done, _ = env.step(action=actions)
+                s, r, dones, _ = env.step(action=actions)  # type: ignore
 
                 for agent_id in ql_agents.keys():
-                    ql_agents[agent_id].learn(next_state=env.encode(s[agent_id], agent_id), reward=r[agent_id])
+                    ql_agents[agent_id].learn(next_state=env.encode(s[agent_id], agent_id), reward=r[agent_id])  # type: ignore
         env.save_csv(out_csv, run)
         env.close()

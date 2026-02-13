@@ -225,7 +225,7 @@ def main():
         print("❌ Results file not found!")
         return
 
-    results = load_results(results_file)
+    results = load_results(str(results_file))
 
     # Generate tables
     print("📊 Generating comparison tables...")

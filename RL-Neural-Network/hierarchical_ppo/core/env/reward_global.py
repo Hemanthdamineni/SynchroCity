@@ -5,8 +5,7 @@ Sparse, delayed rewards focused on end-to-end trip performance.
 """
 
 import numpy as np
-from typing import Dict, List, Any, Optional
-from collections import defaultdict
+from typing import Dict, List, Any, Optional, Tuple, Union
 import networkx as nx
 
 
@@ -25,7 +24,7 @@ class GlobalRewardCalculator:
                  travel_time_weight: float = 1.0,
                  variance_weight: float = 0.5,
                  completion_weight: float = 2.0,
-                 net_file: str = None):  # SUMO network file for free-flow computation
+                 net_file: Optional[str] = None):  # SUMO network file for free-flow computation
         """
         Args:
             travel_time_weight: Weight for travel time penalty
@@ -56,7 +55,7 @@ class GlobalRewardCalculator:
         self.completed_trips = []
         self.episode_start_time = 0.0
 
-    def _build_networkx_graph(self) -> nx.DiGraph:
+    def _build_networkx_graph(self) -> Optional[nx.DiGraph]:
         """
         Build NetworkX graph from SUMO network for shortest path computation.
 
@@ -103,7 +102,7 @@ class GlobalRewardCalculator:
         self.completed_trips.clear()
         self.episode_start_time = 0.0
 
-    def update_trip_start(self, trip_id: str, start_time: float, origin_edge: str = None, dest_edge: str = None):
+    def update_trip_start(self, trip_id: str, start_time: float, origin_edge: Optional[str] = None, dest_edge: Optional[str] = None):
         """Record when a trip starts."""
         self.trip_data[trip_id] = {
             'start_time': start_time,
@@ -120,7 +119,7 @@ class GlobalRewardCalculator:
             self.trip_data[trip_id]['completed'] = True
             self.completed_trips.append(trip_id)
 
-    def compute_global_reward(self, current_time: float) -> float:
+    def compute_global_reward(self, current_time: float) -> Tuple[float, Dict[str, float]]:
         """
         Compute global reward based on OD performance.
 
@@ -192,7 +191,7 @@ class GlobalRewardCalculator:
                 cv = std_time / mean_time
                 # Penalize high variance (unreliable travel times)
                 variance_penalty = -cv * self.variance_weight
-                return variance_penalty
+                return float(variance_penalty)
 
         return 0.0
 

@@ -28,7 +28,7 @@ if __name__ == "__main__":
         "-route",
         dest="route",
         type=str,
-        default="sumo_rl/nets/single-intersection/single-intersection.rou.xml",
+        default="sumo_rl/nets/2way-single-intersection/single-intersection-gen.rou.xml",
         help="Route definition xml file.\n",
     )
     prs.add_argument("-a", dest="alpha", type=float, default=0.1, required=False, help="Alpha learning rate.\n")
@@ -52,7 +52,7 @@ if __name__ == "__main__":
     out_csv = f"outputs/single-intersection/{experiment_time}_alpha{args.alpha}_gamma{args.gamma}_eps{args.epsilon}_decay{args.decay}"
 
     env = SumoEnvironment(
-        net_file=os.path.join(base_dir, "sumo_rl", "nets", "single-intersection", "single-intersection.net.xml"),
+        net_file=os.path.join(base_dir, "sumo_rl", "nets", "2way-single-intersection", "single-intersection.net.xml"),
         route_file=os.path.join(base_dir, args.route),
         out_csv_name=os.path.join(base_dir, out_csv),
         use_gui=args.gui,
@@ -62,7 +62,7 @@ if __name__ == "__main__":
     )
 
     for run in range(1, args.runs + 1):
-        initial_states = env.reset()
+        initial_states = env.reset()  # type: ignore
         ql_agents = {
             ts: QLAgent(
                 starting_state=env.encode(initial_states[ts], ts),
@@ -77,18 +77,17 @@ if __name__ == "__main__":
             for ts in env.ts_ids
         }
 
-        done = {"__all__": False}
-        infos = []
+        dones: dict = {"__all__": False}
         if args.fixed:
-            while not done["__all__"]:
-                _, _, done, _ = env.step({})
+            while not dones["__all__"]:
+                _, _, dones, _ = env.step({})  # type: ignore
         else:
-            while not done["__all__"]:
+            while not dones["__all__"]:
                 actions = {ts: ql_agents[ts].act() for ts in ql_agents.keys()}
 
-                s, r, done, _ = env.step(action=actions)
+                s, r, dones, _ = env.step(action=actions)  # type: ignore
 
                 for agent_id in ql_agents.keys():
-                    ql_agents[agent_id].learn(next_state=env.encode(s[agent_id], agent_id), reward=r[agent_id])
+                    ql_agents[agent_id].learn(next_state=env.encode(s[agent_id], agent_id), reward=r[agent_id])  # type: ignore
         env.save_csv(out_csv, run)
         env.close()
