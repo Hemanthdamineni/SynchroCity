@@ -1,0 +1,6 @@
+# SynchroCity Streaming Server Dependencies
+# Install with: pip install -r requirements-streaming.txt
+
+numpy>=1.24.0
+opencv-python-headless>=4.8.0
+Pillow>=10.0.0

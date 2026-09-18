@@ -279,8 +279,8 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         '--model',
         type=str,
-        default='C:\\Users\\heman\\Desktop\\Coding-Things\\Projects\\Personal\\00_Active\\SynchroCity\\Yolo-Object-Detection\\runs\\detect\\vehicle_detection6\\weights\\best.pt',
-        help='Path to trained model weights'
+        default=None,
+        help='Path to trained model weights (default: auto-detect from runs/)'
     )
     
     parser.add_argument(
@@ -363,8 +363,19 @@ def main() -> None:
     
     logging.getLogger().setLevel(getattr(logging, args.log_level))
     
-    if not os.path.exists(args.model):
-        logger.error(f"Model file not found: {args.model}")
+    # Auto-detect model if not specified
+    model_path = args.model
+    if model_path is None:
+        available = find_available_models()
+        if available:
+            model_path = available[-1]  # Use most recent
+            logger.info(f"Auto-selected model: {model_path}")
+        else:
+            logger.error("No trained model found. Run training first or specify --model")
+            return
+    
+    if not os.path.exists(model_path):
+        logger.error(f"Model file not found: {model_path}")
         logger.info("Available models:")
         for model_path in find_available_models():
             logger.info(f"  {model_path}")

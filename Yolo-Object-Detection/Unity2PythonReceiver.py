@@ -1,5 +1,6 @@
 import socket
 import base64
+import logging
 import os
 import threading
 from datetime import datetime
@@ -9,6 +10,8 @@ import random
 import shutil
 import cv2
 import numpy as np
+
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
 class TCPImageReceiverYOLO:
     def __init__(self, host="localhost", port=25002, yolo_dataset_folder="YOLODataset"):
@@ -87,16 +90,14 @@ class TCPImageReceiverYOLO:
 
             while self.running:
                 try:
-                    print(f"\n--- Waiting for data from {client_address} ---")
+                    logging.debug(f"Waiting for data from {client_address}")
                     size_data = self.receive_exact(client_socket, 4)
-                    print(f"DEBUG: size_data received: {size_data}")
                     if not size_data:
                         break
 
                     data_size = int.from_bytes(size_data, byteorder="big")
-                    print(f"DEBUG: expecting {data_size} bytes of message data")
+                    logging.debug(f"Expecting {data_size} bytes of message data")
                     message_data = self.receive_exact(client_socket, data_size)
-                    print(f"DEBUG: message_data received: {len(message_data) if message_data else 'None'} bytes")
                     if not message_data:
                         break
 
@@ -108,10 +109,10 @@ class TCPImageReceiverYOLO:
                         client_socket.send(b"ERR")
 
                 except socket.timeout:
-                    print(f"Client {client_address} timed out")
+                    logging.warning(f"Client {client_address} timed out")
                     break
                 except Exception as e:
-                    print(f"Error handling client {client_address}: {e}")
+                    logging.error(f"Error handling client {client_address}: {e}")
                     break
 
         except Exception as e:

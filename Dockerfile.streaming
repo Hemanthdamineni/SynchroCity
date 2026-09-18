@@ -1,0 +1,31 @@
+# SynchroCity Streaming Server Dockerfile
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy requirements first for caching
+COPY requirements-streaming.txt ./
+
+# Install Python dependencies
+RUN pip install --no-cache-dir -r requirements-streaming.txt
+
+# Copy application code
+COPY Webpage/streaming_server.py .
+COPY Webpage/index.html .
+COPY Webpage/main.js .
+COPY Webpage/styles.css .
+
+# Expose ports
+EXPOSE 5000 25002
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:5000/api/stats || exit 1
+
+# Run server
+CMD ["python", "streaming_server.py", "--demo", "--port", "5000"]

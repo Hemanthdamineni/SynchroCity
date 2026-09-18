@@ -4,53 +4,67 @@ import numpy as np
 import pickle
 import datetime as dt
 import calendar
+from pathlib import Path
 
 st.set_page_config(page_title="Traffic Congestion Predictor", layout="centered")
 
+# Default day encoding (used if not present in model file)
+DEFAULT_DAY_MAP = {
+    'Monday': 0, 'Tuesday': 1, 'Wednesday': 2, 'Thursday': 3,
+    'Friday': 4, 'Saturday': 5, 'Sunday': 6
+}
+
+
+def _find_models_dir():
+    """Find the models directory relative to this script or working directory."""
+    # Try relative to script location first
+    script_dir = Path(__file__).parent
+    models_dir = script_dir / "models"
+    if models_dir.exists() and any(models_dir.glob("*.pkl")):
+        return models_dir
+
+    # Try relative to working directory
+    cwd_models = Path.cwd() / "models"
+    if cwd_models.exists() and any(cwd_models.glob("*.pkl")):
+        return cwd_models
+
+    # Try parent directory (if running from project root)
+    parent_models = script_dir.parent / "Traffic-Congestion-Predictor" / "models"
+    if parent_models.exists() and any(parent_models.glob("*.pkl")):
+        return parent_models
+
+    return None
+
+
 @st.cache_resource
 def load_models():
-    default_map = {
-        'Monday': 0, 'Tuesday': 1, 'Wednesday': 2, 'Thursday': 3,
-        'Friday': 4, 'Saturday': 5, 'Sunday': 6
-    }
-    candidates = [
-        [
-            'models/traffic_model_junction_1.pkl',
-            'models/traffic_model_junction_2.pkl',
-            'models/traffic_model_junction_3.pkl',
-            'models/traffic_model_junction_4.pkl',
-        ],
-        [
-            'models/final_model_junction_1.pkl',
-            'models/final_model_junction_2.pkl',
-            'models/final_model_junction_3.pkl',
-            'models/final_model_junction_4.pkl',
-        ],
-        [
-            'final_model_junction_1.pkl',
-            'final_model_junction_2.pkl',
-            'final_model_junction_3.pkl',
-            'final_model_junction_4.pkl',
-        ],
-    ]
-    files = None
-    for group in candidates:
-        try:
-            # verify first file exists
-            with open(group[0], 'rb'):
-                files = group
-                break
-        except Exception:
-            continue
-    if files is None:
-        st.error("Model files not found. Ensure models exist in 'models/' or project root.")
-        return [], default_map
+    """Load trained models from the models directory."""
+    models_dir = _find_models_dir()
+
+    if models_dir is None:
+        st.error(
+            "Model files not found. Please run training first:\n\n"
+            "```bash\n"
+            "cd Traffic-Congestion-Predictor\n"
+            "python train_models.py\n"
+            "```"
+        )
+        return [], DEFAULT_DAY_MAP
+
+    # Find all model files
+    model_files = sorted(models_dir.glob("traffic_model_junction_*.pkl"))
+
+    if not model_files:
+        st.error(f"No model files found in {models_dir}")
+        return [], DEFAULT_DAY_MAP
+
     models = []
     le_day = None
-    for f in files:
+
+    for model_file in model_files:
         try:
-            with open(f, 'rb') as h:
-                obj = pickle.load(h)
+            with open(model_file, 'rb') as f:
+                obj = pickle.load(f)
                 if isinstance(obj, dict):
                     model = obj.get('model', obj)
                     le_day = obj.get('le_day', le_day)
@@ -58,9 +72,15 @@ def load_models():
                     model = obj
                 models.append(model)
         except Exception as e:
-            st.error(f"Failed to load {f}: {e}")
+            st.error(f"Failed to load {model_file.name}: {e}")
+
     if le_day is None:
-        le_day = default_map
+        le_day = DEFAULT_DAY_MAP
+
+    if not models:
+        st.error("No models could be loaded successfully")
+        return [], DEFAULT_DAY_MAP
+
     return models, le_day
 
 def day_to_code(year:int, month:int, date:int, le_day:dict):

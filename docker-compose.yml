@@ -1,0 +1,67 @@
+version: "3.8"
+
+services:
+  # Streaming Server - bridges Unity to dashboard
+  streaming:
+    build:
+      context: .
+      dockerfile: Dockerfile.streaming
+    ports:
+      - "5000:5000"   # SSE + REST API
+      - "25002:25002" # Unity TCP
+    environment:
+      - PORT=5000
+      - UNITY_PORT=25002
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/api/stats"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Dashboard - web interface
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile.dashboard
+    ports:
+      - "8080:80"
+    depends_on:
+      - streaming
+    restart: unless-stopped
+
+  # Traffic Prediction - Streamlit app
+  predictor:
+    image: python:3.11-slim
+    working_dir: /app
+    command: >
+      bash -c "pip install streamlit pandas scikit-learn &&
+               streamlit run streamlit_app.py --server.port 8501"
+    volumes:
+      - ./Traffic-Congestion-Predictor:/app
+    ports:
+      - "8501:8501"
+    environment:
+      - STREAMLIT_SERVER_PORT=8501
+    restart: unless-stopped
+
+  # TensorBoard - RL training visualization
+  tensorboard:
+    image: tensorflow/tensorflow:latest
+    command: tensorboard --logdir /logs --port 6006 --bind_all
+    volumes:
+      - ./RL-Neural-Network/hierarchical_ppo/outputs/logs:/logs
+    ports:
+      - "6006:6006"
+    profiles:
+      - rl  # Only start with: docker-compose --profile rl up
+
+# Networks
+networks:
+  default:
+    name: synchrocity-network
+
+# Volumes
+volumes:
+  model-data:
+    driver: local

@@ -40,8 +40,27 @@ sys.path.insert(0, str(project_root))
 
 import gymnasium as gym
 from stable_baselines3 import DQN, PPO
-from stable_baselines3.common.callbacks import EvalCallback
+from stable_baselines3.common.callbacks import EvalCallback, BaseCallback
+from stable_baselines3.common.logger import TensorBoardOutputFormat
 from sumo_rl import SumoEnvironment
+
+
+class TrainingMetricsCallback(BaseCallback):
+    """Custom callback for logging additional training metrics."""
+
+    def __init__(self, verbose=0):
+        super().__init__(verbose)
+        self.episode_rewards = []
+
+    def _on_step(self) -> bool:
+        """Log metrics at each step."""
+        # Log episode info if available
+        if len(self.model.ep_info_buffer) > 0:
+            recent_episodes = list(self.model.ep_info_buffer)[-10:]
+            if recent_episodes:
+                mean_reward = sum(ep["r"] for ep in recent_episodes) / len(recent_episodes)
+                self.logger.record("train/mean_episode_reward", mean_reward)
+        return True
 
 def _clean_vehicle_types_inline(net_file: Path, route_file: Path):
     """Clean unsupported vehicle types from net and route files in-place"""
@@ -340,6 +359,9 @@ def train_city_model(city_name, algorithm='DQN', steps=50000, seed=42):
         render=False,
     )
 
+    # Custom metrics callback
+    metrics_callback = TrainingMetricsCallback()
+
     # Create model based on algorithm
     if algorithm == 'DQN':
         model = DQN(
@@ -388,9 +410,11 @@ def train_city_model(city_name, algorithm='DQN', steps=50000, seed=42):
 
     # Train the model
     print(f"Starting training with {algorithm}...")
+    from stable_baselines3.common.callbacks import CallbackList
+    combined_callback = CallbackList([eval_callback, metrics_callback])
     model.learn(
         total_timesteps=steps,
-        callback=eval_callback,
+        callback=combined_callback,
         progress_bar=True,
     )
 

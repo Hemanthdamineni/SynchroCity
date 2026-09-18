@@ -18,9 +18,9 @@ class TrafficSimulationManager:
     def __init__(self):
         """Initialize the project manager"""
         self.project_root = Path(__file__).parent
-        self.unity_project = self.project_root / "Unity City Project" / "Latest"
-        self.yolo_dir = self.project_root / "Yolo Object Detection"
-        self.rl_dir = self.project_root / "RL Neural Network"
+        self.unity_project = self.project_root / "Unity-City-Project"
+        self.yolo_dir = self.project_root / "Yolo-Object-Detection"
+        self.rl_dir = self.project_root / "RL-Neural-Network"
         
         # Active processes
         self.processes = {}
@@ -41,12 +41,11 @@ class TrafficSimulationManager:
                 return False
             print(f"[SUCCESS] Found: {directory.name}")
         
-        # Check key files
+        # Check key files (only those that actually exist in the project)
         key_files = [
-            self.unity_project / "Assets" / "Unity2Python.cs",
-            self.yolo_dir / "integrated_rl_system.py",
-            self.yolo_dir / "yolo_integration.py",
-            self.rl_dir / "NN_Training.py"
+            self.yolo_dir / "inference.py",
+            self.yolo_dir / "Unity2PythonReceiver.py",
+            self.rl_dir / "hierarchical_ppo" / "main.py",
         ]
         
         for file_path in key_files:
@@ -58,25 +57,25 @@ class TrafficSimulationManager:
         return True
     
     def setup_project(self):
-        """Setup the project environment"""
+        """Setup the project environment using pixi"""
         print("[INFO] Setting up project...")
         
-        os.chdir(self.yolo_dir)
-        
         try:
-            # Run setup script with encoding fix
             env = os.environ.copy()
             env['PYTHONIOENCODING'] = 'utf-8'
             
-            result = subprocess.run([sys.executable, "setup.py"], 
+            result = subprocess.run(["pixi", "install"], 
                                   capture_output=True, text=True, 
-                                  shell=True, env=env)
+                                  cwd=self.project_root, env=env)
             if result.returncode == 0:
-                print("[SUCCESS] Project setup completed")
+                print("[SUCCESS] Project setup completed via pixi")
                 return True
             else:
                 print(f"[ERROR] Setup failed: {result.stderr}")
                 return False
+        except FileNotFoundError:
+            print("[ERROR] pixi not found. Install from: https://pixi.sh/")
+            return False
         except Exception as e:
             print(f"[ERROR] Setup error: {e}")
             return False
@@ -85,16 +84,16 @@ class TrafficSimulationManager:
         """Start a project component"""
         if args is None:
             args = []
-        
+
         cmd = [sys.executable, str(script_path)] + args
         print(f"[START] Starting {component_name}...")
-        
+
         try:
-            # Use PowerShell format as per memory
-            process = subprocess.Popen(cmd, cwd=script_path.parent, shell=True)
+            # SECURITY: Avoid shell=True to prevent command injection
+            process = subprocess.Popen(cmd, cwd=script_path.parent, shell=False)
             self.processes[component_name] = process
             time.sleep(2)  # Wait for startup
-            
+
             if process.poll() is None:
                 print(f"[SUCCESS] {component_name} started successfully")
                 return True
@@ -108,47 +107,42 @@ class TrafficSimulationManager:
     def run_data_collection(self, duration=30):
         """Run data collection from Unity"""
         print(f"[DATA] Starting data collection for {duration} minutes...")
-        
+
+        # Use the actual Unity2PythonReceiver script
+        receiver_script = self.yolo_dir / "Unity2PythonReceiver.py"
+        if not receiver_script.exists():
+            print(f"[ERROR] Unity receiver script not found: {receiver_script}")
+            print("[INFO] Please ensure Unity2PythonReceiver.py exists in Yolo-Object-Detection/")
+            return False
+
         success = self.start_component(
             "Unity Data Receiver",
-            self.yolo_dir / "unity_zmq_receiver.py",
-            ["--save-dataset", "--dataset-path", "raw_unity_data"]
+            receiver_script
         )
-        
+
         if success:
             print("[UNITY] Please start Unity simulation now...")
             time.sleep(duration * 60)  # Wait for specified duration
             self.stop_component("Unity Data Receiver")
-        
+
         return success
-    
+
     def train_yolo(self):
         """Train YOLO model"""
         print("[TRAIN] Training YOLO model...")
-        
-        # Prepare dataset first
-        print("[DATA] Preparing dataset...")
-        os.chdir(self.yolo_dir)
-        
-        result = subprocess.run([
-            sys.executable, "dataset_preparation.py",
-            "--raw-data", "raw_unity_data",
-            "--output", "processed_dataset"
-        ], shell=True)
-        
-        if result.returncode != 0:
-            print("[ERROR] Dataset preparation failed")
-            return False
-        
-        # Train YOLO
-        print("[TRAIN] Starting YOLO training...")
-        result = subprocess.run([
-            sys.executable, "yolo_trainer.py",
-            "--dataset-config", "processed_dataset/dataset.yaml",
-            "--epochs", "50"
-        ], shell=True)
-        
-        return result.returncode == 0
+        print("[INFO] YOLO training requires:")
+        print("  1. Training dataset (images + labels)")
+        print("  2. dataset.yaml configuration file")
+        print("  3. ultralytics package: pip install ultralytics")
+        print("")
+        print("[INFO] To train on custom data:")
+        print("  1. Collect images using run-data-collection")
+        print("  2. Label images with bounding boxes")
+        print("  3. Create dataset.yaml with class definitions")
+        print("  4. Run: yolo detect train data=dataset.yaml model=yolov8n.pt epochs=50")
+        print("")
+        print("[WARN] Automated training pipeline not yet implemented")
+        return False
     
     def run_complete_pipeline(self):
         """Run the complete pipeline"""
@@ -156,42 +150,23 @@ class TrafficSimulationManager:
         
         # Clean up any existing processes that might hold ports
         print("[CLEANUP] Checking for existing Python processes...")
-        try:
-            result = subprocess.run(["taskkill", "/F", "/IM", "python.exe"], 
-                                  capture_output=True, text=True)
-            if result.returncode == 0:
-                print("[CLEANUP] Cleaned up existing Python processes")
-                time.sleep(2)  # Wait for cleanup
-        except:
-            pass  # No existing processes to clean
+        self._cleanup_processes()
         
-        # Start YOLO integration first (it binds to port 5556)
-        yolo_success = self.start_component(
-            "YOLO Integration",
-            self.yolo_dir / "yolo_integration.py",
-            ["--model", "yolov8n.pt"]
+        # Start Unity data receiver (binds to port 25002)
+        receiver_success = self.start_component(
+            "Unity Data Receiver",
+            self.yolo_dir / "Unity2PythonReceiver.py"
         )
         
-        if not yolo_success:
+        if not receiver_success:
             return False
         
-        # Wait for YOLO integration to fully initialize and bind ports
-        print("[INFO] Waiting for YOLO Integration to initialize...")
-        time.sleep(5)
+        # Wait for receiver to initialize
+        print("[INFO] Waiting for Unity Data Receiver to initialize...")
+        time.sleep(3)
         
-        # Start integrated RL system (it connects to port 5556, binds to port 5557)
-        rl_success = self.start_component(
-            "Integrated RL System",
-            self.yolo_dir / "integrated_rl_system.py",
-            ["--control-address", "tcp://*:5557"]
-        )
-        
-        if not rl_success:
-            self.stop_component("YOLO Integration")
-            return False
-        
-        print("[SUCCESS] Complete pipeline started successfully!")
-        print("[UNITY] Please start Unity simulation...")
+        print("[SUCCESS] Pipeline ready for Unity connection!")
+        print("[INFO] Unity should connect to localhost:25002")
         print("[STOP] Press Ctrl+C to stop")
         
         self.running = True
@@ -204,17 +179,38 @@ class TrafficSimulationManager:
         
         return True
     
+    def _cleanup_processes(self):
+        """Cross-platform process cleanup"""
+        import platform
+        try:
+            if platform.system() == "Windows":
+                subprocess.run(["taskkill", "/F", "/IM", "python.exe"], 
+                             capture_output=True, text=True)
+            else:
+                # Unix-like: find and kill python processes on our ports
+                subprocess.run(["pkill", "-f", "Unity2PythonReceiver"], 
+                             capture_output=True, text=True)
+                subprocess.run(["pkill", "-f", "inference.py"], 
+                             capture_output=True, text=True)
+            print("[CLEANUP] Process cleanup completed")
+        except Exception as e:
+            print(f"[CLEANUP] Cleanup note: {e}")
+    
     def run_original_rl(self):
-        """Run your original RL system"""
-        print("[RL] Starting original RL system...")
+        """Run the RL training system"""
+        print("[RL] Starting RL training system...")
         
-        os.chdir(self.rl_dir)
+        rl_main = self.rl_dir / "hierarchical_ppo" / "main.py"
+        if not rl_main.exists():
+            print(f"[ERROR] RL main script not found: {rl_main}")
+            return False
         
         try:
-            subprocess.run([sys.executable, "NN_Training.py"], shell=True)
+            subprocess.run([sys.executable, str(rl_main), "--dry-run"], 
+                         cwd=rl_main.parent)
             return True
         except Exception as e:
-            print(f"[ERROR] Error running original RL: {e}")
+            print(f"[ERROR] Error running RL: {e}")
             return False
     
     def test_pipeline(self):
@@ -223,12 +219,18 @@ class TrafficSimulationManager:
         
         os.chdir(self.yolo_dir)
         
+        # Test YOLO inference
         result = subprocess.run([
-            sys.executable, "complete_pipeline_test.py",
-            "--auto-find-model", "--duration", "60"
-        ], shell=True)
+            sys.executable, "-c",
+            "from inference import load_model; print('YOLO module OK')"
+        ], capture_output=True, text=True)
         
-        return result.returncode == 0
+        if result.returncode != 0:
+            print(f"[ERROR] YOLO test failed: {result.stderr}")
+            return False
+        
+        print("[SUCCESS] YOLO module loads correctly")
+        return True
     
     def stop_component(self, component_name):
         """Stop a specific component"""
@@ -247,49 +249,34 @@ class TrafficSimulationManager:
             self.stop_component(name)
     
     def cleanup_old_files(self):
-        """Remove duplicate and old files"""
-        print("🧹 Cleaning up old/duplicate files...")
+        """Clean up generated/temporary files"""
+        print("[CLEANUP] Cleaning up temporary files...")
         
-        # Files to remove (duplicates/old versions)
-        files_to_remove = [
-            self.yolo_dir / "Unity2Python.py",  # Old version, replaced by unity_zmq_receiver.py
-            self.yolo_dir / "web_server.py",    # Old web server
-            self.yolo_dir / "requirements.txt", # Old requirements, use requirements_updated.txt
-            self.yolo_dir / "infer_yolo.py",    # Old inference script
-            self.yolo_dir / "train_yolo.py",    # Old training script
-            self.yolo_dir / "rl_env.py",        # Old RL environment
-            self.yolo_dir / "traffic_rl_system.py"  # Replaced by integrated_rl_system.py
+        patterns_to_clean = [
+            self.project_root / "trips.trips.xml",  # Generated SUMO file
+            self.yolo_dir / "inference_results" / "*.jpg",
+            self.yolo_dir / "inference_results" / "*.png",
         ]
         
         removed_count = 0
-        for file_path in files_to_remove:
-            if file_path.exists():
+        for pattern in patterns_to_clean:
+            if "*" in str(pattern):
+                # Glob pattern
+                for f in pattern.parent.glob(pattern.name):
+                    try:
+                        f.unlink()
+                        removed_count += 1
+                    except Exception:
+                        pass
+            elif pattern.exists():
                 try:
-                    file_path.unlink()
-                    print(f"[REMOVED] Removed: {file_path.name}")
+                    pattern.unlink()
+                    print(f"[REMOVED] Removed: {pattern.name}")
                     removed_count += 1
                 except Exception as e:
-                    print(f"[WARNING] Could not remove {file_path.name}: {e}")
+                    print(f"[WARNING] Could not remove {pattern.name}: {e}")
         
-        print(f"[SUCCESS] Cleaned up {removed_count} old files")
-        
-        # Create backup of important files
-        backup_dir = self.project_root / "backup"
-        backup_dir.mkdir(exist_ok=True)
-        
-        important_files = [
-            self.rl_dir / "NN_Training.py",
-            self.unity_project / "Assets" / "Unity2Python.cs"
-        ]
-        
-        for file_path in important_files:
-            if file_path.exists():
-                backup_path = backup_dir / f"{file_path.name}.backup"
-                try:
-                    backup_path.write_text(file_path.read_text())
-                    print(f"[BACKUP] Backed up: {file_path.name}")
-                except Exception as e:
-                    print(f"[WARNING] Could not backup {file_path.name}: {e}")
+        print(f"[SUCCESS] Cleaned up {removed_count} files")
     
     def show_status(self):
         """Show project status"""
@@ -304,13 +291,19 @@ class TrafficSimulationManager:
             status = "Running" if process.poll() is None else "Stopped"
             print(f"   {name}: {status}")
         
-        # Check for trained models
-        models_dir = self.yolo_dir / "trained_models"
-        if models_dir.exists():
-            models = list(models_dir.glob("*.pt"))
-            print(f"\n[MODELS] Trained models: {len(models)}")
-            for model in models[-3:]:  # Show last 3 models
-                print(f"   {model.name}")
+        # Check for trained YOLO models
+        yolo_models = list(self.yolo_dir.rglob("best.pt"))
+        print(f"\n[YOLO MODELS] Found: {len(yolo_models)}")
+        for model in yolo_models[-3:]:
+            print(f"   {model.relative_to(self.project_root)}")
+        
+        # Check for traffic prediction models
+        traffic_models_dir = self.project_root / "Traffic-Congestion-Predictor" / "models"
+        if traffic_models_dir.exists():
+            models = list(traffic_models_dir.glob("*.pkl"))
+            print(f"\n[TRAFFIC MODELS] Found: {len(models)}")
+        else:
+            print(f"\n[TRAFFIC MODELS] No models directory yet")
 
 def main():
     parser = argparse.ArgumentParser(description='Traffic Simulation Project Manager')
